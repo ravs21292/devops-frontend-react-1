@@ -18,12 +18,6 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install dependencies
-        run: npm install
-
-      - name: Build project
-        run: npm run build
-
       - name: Check secrets
         run: |
           if [ -z "${{ secrets.EC2_HOST }}" ]; then
@@ -39,6 +33,28 @@ jobs:
             exit 1
           fi
           echo "Secrets OK"
+
+      - name: Install dependencies
+        run: npm install
+
+      # Without VITE_API_BASE_URL, the app requests /items from nginx (port 80), which serves
+      # index.html for unknown paths — hence "Unexpected token '<'". FastAPI serves JSON on :8000.
+      # Default: http://<EC2_HOST>:8000. Override with secret VITE_API_BASE_URL, or set secret
+      # VITE_SAME_ORIGIN to any value if nginx proxies /items to the backend (then leave base empty).
+      - name: Build project
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          VITE_API_BASE_URL_SECRET: ${{ secrets.VITE_API_BASE_URL }}
+          VITE_SAME_ORIGIN: ${{ secrets.VITE_SAME_ORIGIN }}
+        run: |
+          if [ -n "$VITE_SAME_ORIGIN" ]; then
+            export VITE_API_BASE_URL=""
+          elif [ -n "$VITE_API_BASE_URL_SECRET" ]; then
+            export VITE_API_BASE_URL="$VITE_API_BASE_URL_SECRET"
+          else
+            export VITE_API_BASE_URL="http://${EC2_HOST}:8000"
+          fi
+          npm run build
 
       - name: Setup SSH
         run: |

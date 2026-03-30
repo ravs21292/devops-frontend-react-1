@@ -1,48 +1,49 @@
 import { useEffect, useState } from 'react'
 import './App.css'
 
-// Production: VITE_API_BASE_URL from .env.production (empty = same host as the React app, e.g. EC2 nginx).
-// Development: leave unset; app uses /items and Vite proxies to VITE_DEV_BACKEND (.env.development).
-const apiBase = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
-
 function App() {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    const url = apiBase ? `${apiBase}/items` : '/items'
-    fetch(url)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return res.json()
-      })
-      .then((data) => setItems(data.items ?? []))
-      .catch((err) => setError(err.message ?? 'Failed to load items'))
-      .finally(() => setLoading(false))
+    const fetchItems = async () => {
+      try {
+        const response = await fetch('/api/items')
+
+        if (!response.ok) {
+          throw new Error(`Request failed with status ${response.status}`)
+        }
+
+        const data = await response.json()
+        setItems(data.items || [])
+      } catch (err) {
+        setError(err.message || 'Failed to fetch items')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchItems()
   }, [])
 
   return (
-    <div className="page">
-      <header className="header">
-        <h1>Items</h1>
-        <p className="subtitle">Data from the FastAPI backend</p>
-      </header>
+    <div style={{ maxWidth: '700px', margin: '40px auto', fontFamily: 'Arial' }}>
+      <h1>Items</h1>
+      <p>Data from FastAPI backend</p>
 
-      <main className="main">
-        {loading && <p className="muted">Loading…</p>}
-        {error && <p className="error">{error}</p>}
-        {!loading && !error && (
-          <ul className="list">
-            {items.map((item) => (
-              <li key={item.id} className="list-item">
-                <span className="id">{item.id}</span>
-                <span className="name">{item.name}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </main>
+      {loading && <p>Loading...</p>}
+      {error && <p style={{ color: 'red' }}>{error}</p>}
+
+      {!loading && !error && (
+        <ul>
+          {items.map((item) => (
+            <li key={item.id}>
+              <strong>{item.id}</strong> - {item.name}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
