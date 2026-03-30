@@ -10,39 +10,36 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout repo
       - name: Checkout source
         uses: actions/checkout@v4
 
-      # 2. Setup Node.js
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      # 3. Install dependencies
       - name: Install dependencies
         run: npm install
 
-      # 4. Build React app
       - name: Build project
         run: npm run build
 
-      # 5. Validate secrets
       - name: Check secrets
         run: |
           if [ -z "${{ secrets.EC2_HOST }}" ]; then
-            echo "EC2_HOST missing"; exit 1;
+            echo "EC2_HOST missing"
+            exit 1
           fi
           if [ -z "${{ secrets.EC2_USER }}" ]; then
-            echo "EC2_USER missing"; exit 1;
+            echo "EC2_USER missing"
+            exit 1
           fi
           if [ -z "${{ secrets.EC2_SSH_KEY }}" ]; then
-            echo "EC2_SSH_KEY missing"; exit 1;
+            echo "EC2_SSH_KEY missing"
+            exit 1
           fi
           echo "Secrets OK"
 
-      # 6. Setup SSH
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
@@ -50,21 +47,23 @@ jobs:
           chmod 600 ~/.ssh/key.pem
           ssh-keyscan -H "${{ secrets.EC2_HOST }}" >> ~/.ssh/known_hosts
 
-      # 7. Deploy build to EC2
-      - name: Deploy to EC2
+      - name: Clean temp folder on EC2
         run: |
           ssh -i ~/.ssh/key.pem ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
-            # Clean old files
-            rm -rf /var/www/frontend/*
+            rm -rf /home/ubuntu/frontend-build/*
+            mkdir -p /home/ubuntu/frontend-build
           EOF
 
+      - name: Copy build files to EC2 temp folder
+        run: |
           scp -i ~/.ssh/key.pem -r dist/* \
-            ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:/var/www/frontend/
+            ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }}:/home/ubuntu/frontend-build/
 
-      # 8. Restart Nginx
-      - name: Restart Nginx
+      - name: Move build files to nginx folder
         run: |
           ssh -i ~/.ssh/key.pem ${{ secrets.EC2_USER }}@${{ secrets.EC2_HOST }} << 'EOF'
+            sudo rm -rf /var/www/frontend/*
+            sudo cp -r /home/ubuntu/frontend-build/* /var/www/frontend/
             sudo systemctl restart nginx
             sudo systemctl status nginx --no-pager
           EOF
